@@ -68,7 +68,8 @@ impl Vault {
 
         let token = self.sign(id, req.subject, expires_at, req.scopes);
 
-        self.tokens.insert(id, (req.subject.to_string(), expires_at, false));
+        self.tokens
+            .insert(id, (req.subject.to_string(), expires_at, false));
         self.audit.push(AuditEvent::Issued {
             id,
             subject: req.subject.to_string(),
