@@ -62,8 +62,12 @@ impl Vault {
     }
 
     pub fn issue(&mut self, req: &TokenRequest) -> Result<IssuedToken, &'static str> {
-        if self.root.len() < 32 { return Err("root key must contain at least 32 bytes"); }
-        if req.subject.is_empty() { return Err("subject must not be empty"); }
+        if self.root.len() < 32 {
+            return Err("root key must contain at least 32 bytes");
+        }
+        if req.subject.is_empty() {
+            return Err("subject must not be empty");
+        }
         if req.ttl_secs == 0 || req.ttl_secs > 3600 {
             return Err("ttl out of range");
         }
@@ -91,7 +95,9 @@ impl Vault {
     }
 
     pub fn verify(&mut self, token: &str) -> Result<Claims, &'static str> {
-        if self.root.len() < 32 { return Err("root key must contain at least 32 bytes"); }
+        if self.root.len() < 32 {
+            return Err("root key must contain at least 32 bytes");
+        }
         let (id, subject, expires_at, scopes) = self.parse(token)?;
 
         if now_secs() >= expires_at {
@@ -157,7 +163,10 @@ impl Vault {
         update_mac(&mut mac, id, subject, expires, scopes);
         let bytes = mac.finalize().into_bytes();
         let mut signature = String::with_capacity(64);
-        for byte in bytes { use std::fmt::Write; let _ = write!(&mut signature, "{byte:02x}"); }
+        for byte in bytes {
+            use std::fmt::Write;
+            let _ = write!(&mut signature, "{byte:02x}");
+        }
         format!("{id}.{expires}.{signature}")
     }
 
@@ -195,7 +204,13 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-fn update_mac(mac: &mut HmacSha256, id: u64, subject: &str, expires: u64, scopes: &[impl AsRef<str>]) {
+fn update_mac(
+    mac: &mut HmacSha256,
+    id: u64,
+    subject: &str,
+    expires: u64,
+    scopes: &[impl AsRef<str>],
+) {
     mac.update(b"vaultedge-token-v1\\0");
     mac.update(&id.to_be_bytes());
     mac.update(&expires.to_be_bytes());
@@ -209,7 +224,9 @@ fn update_mac(mac: &mut HmacSha256, id: u64, subject: &str, expires: u64, scopes
 }
 
 fn decode_hex(input: &str) -> Option<Vec<u8>> {
-    if input.len() != 64 || !input.is_ascii() { return None; }
+    if input.len() != 64 || !input.is_ascii() {
+        return None;
+    }
     let mut out = Vec::with_capacity(32);
     for pair in input.as_bytes().chunks_exact(2) {
         let hi = (pair[0] as char).to_digit(16)?;
