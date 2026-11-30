@@ -81,6 +81,10 @@ impl Vault {
 
         self.tokens
             .insert(id, (req.subject.to_string(), expires_at, false));
+        self.token_scopes.insert(
+            id,
+            req.scopes.iter().map(|scope| (*scope).to_owned()).collect(),
+        );
         self.audit.push(AuditEvent::Issued {
             id,
             subject: req.subject.to_string(),
@@ -218,8 +222,9 @@ fn update_mac(
     mac.update(subject.as_bytes());
     mac.update(&(scopes.len() as u64).to_be_bytes());
     for scope in scopes {
+        let scope = scope.as_ref();
         mac.update(&(scope.len() as u64).to_be_bytes());
-        mac.update(scope.as_ref().as_bytes());
+        mac.update(scope.as_bytes());
     }
 }
 
