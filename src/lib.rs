@@ -277,7 +277,8 @@ mod tests {
             .split('.')
             .map(str::to_owned)
             .collect::<Vec<_>>();
-        parts[2].replace_range(0..1, if &parts[2][..1] == "0" { "1" } else { "0" });
+        let replacement = if parts[2].starts_with('0') { "1" } else { "0" };
+        parts[2].replace_range(0..1, replacement);
         assert!(v.verify(&parts.join(".")).is_err());
     }
 
