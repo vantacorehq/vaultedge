@@ -1,7 +1,10 @@
 //! vaultedge — pure Rust short-lived token vault.
 //! Rotation, audit, instant revoke. Zero dependencies.
 
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
 use std::collections::{HashMap, HashSet};
+type HmacSha256 = Hmac<Sha256>;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Request to issue a token.
@@ -42,6 +45,7 @@ pub struct Vault {
     /// token_id → (subject, expires_at, revoked)
     tokens: HashMap<u64, (String, u64, bool)>,
     revoked_subjects: HashSet<String>,
+    token_scopes: HashMap<u64, Vec<String>>,
     audit: Vec<AuditEvent>,
 }
 
@@ -52,19 +56,22 @@ impl Vault {
             next_id: 1,
             tokens: HashMap::new(),
             revoked_subjects: HashSet::new(),
+            token_scopes: HashMap::new(),
             audit: Vec::new(),
         }
     }
 
     pub fn issue(&mut self, req: &TokenRequest) -> Result<IssuedToken, &'static str> {
+        if self.root.len() < 32 { return Err("root key must contain at least 32 bytes"); }
+        if req.subject.is_empty() { return Err("subject must not be empty"); }
         if req.ttl_secs == 0 || req.ttl_secs > 3600 {
             return Err("ttl out of range");
         }
 
         let id = self.next_id;
-        self.next_id += 1;
+        self.next_id = self.next_id.checked_add(1).ok_or("token id exhausted")?;
         let now = now_secs();
-        let expires_at = now + req.ttl_secs;
+        let expires_at = now.checked_add(req.ttl_secs).ok_or("expiry overflow")?;
 
         let token = self.sign(id, req.subject, expires_at, req.scopes);
 
@@ -84,9 +91,10 @@ impl Vault {
     }
 
     pub fn verify(&mut self, token: &str) -> Result<Claims, &'static str> {
+        if self.root.len() < 32 { return Err("root key must contain at least 32 bytes"); }
         let (id, subject, expires_at, scopes) = self.parse(token)?;
 
-        if now_secs() > expires_at {
+        if now_secs() >= expires_at {
             return Err("expired");
         }
 
@@ -154,8 +162,12 @@ impl Vault {
             data.push(b',');
         }
 
-        let mac = simple_mac(&self.root, &data);
-        format!("{id}.{expires}.{mac}")
+        let mut mac = HmacSha256::new_from_slice(&self.root).expect("HMAC accepts any key length");
+        update_mac(&mut mac, id, subject, expires, scopes);
+        let bytes = mac.finalize().into_bytes();
+        let mut signature = String::with_capacity(64);
+        for byte in bytes { use std::fmt::Write; let _ = write!(&mut signature, "{byte:02x}"); }
+        format!("{id}.{expires}.{signature}")
     }
 
     fn parse(&self, token: &str) -> Result<(u64, String, u64, Vec<String>), &'static str> {
@@ -173,17 +185,12 @@ impl Vault {
             if *exp != expires {
                 return Err("exp mismatch");
             }
-            // Recompute
-            let mut data = Vec::new();
-            data.extend_from_slice(&id.to_be_bytes());
-            data.extend_from_slice(subject.as_bytes());
-            data.extend_from_slice(&expires.to_be_bytes());
-            // scopes not re-included in this minimal parse; production would embed them
-            let expected = simple_mac(&self.root, &data);
-            if expected != mac {
-                return Err("bad mac");
-            }
-            Ok((id, subject.clone(), expires, vec![]))
+            let scopes = self.token_scopes.get(&id).ok_or("unknown scopes")?;
+            let mut verifier = HmacSha256::new_from_slice(&self.root).map_err(|_| "invalid key")?;
+            update_mac(&mut verifier, id, subject, expires, scopes);
+            let signature = decode_hex(mac).ok_or("malformed signature")?;
+            verifier.verify_slice(&signature).map_err(|_| "bad mac")?;
+            Ok((id, subject.clone(), expires, scopes.clone()))
         } else {
             Err("unknown")
         }
@@ -197,13 +204,28 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-fn simple_mac(key: &[u8], data: &[u8]) -> String {
-    let mut h: u64 = 0x84222325cbf29ce4;
-    for b in key.iter().chain(data.iter()) {
-        h ^= *b as u64;
-        h = h.wrapping_mul(0x100000001b3);
+fn update_mac(mac: &mut HmacSha256, id: u64, subject: &str, expires: u64, scopes: &[String]) {
+    mac.update(b"vaultedge-token-v1\\0");
+    mac.update(&id.to_be_bytes());
+    mac.update(&expires.to_be_bytes());
+    mac.update(&(subject.len() as u64).to_be_bytes());
+    mac.update(subject.as_bytes());
+    mac.update(&(scopes.len() as u64).to_be_bytes());
+    for scope in scopes {
+        mac.update(&(scope.len() as u64).to_be_bytes());
+        mac.update(scope.as_bytes());
     }
-    format!("{h:016x}")
+}
+
+fn decode_hex(input: &str) -> Option<Vec<u8>> {
+    if input.len() != 64 || !input.is_ascii() { return None; }
+    let mut out = Vec::with_capacity(32);
+    for pair in input.as_bytes().chunks_exact(2) {
+        let hi = (pair[0] as char).to_digit(16)?;
+        let lo = (pair[1] as char).to_digit(16)?;
+        out.push(((hi << 4) | lo) as u8);
+    }
+    Some(out)
 }
 
 #[cfg(test)]
@@ -212,7 +234,7 @@ mod tests {
 
     #[test]
     fn issue_and_verify() {
-        let mut v = Vault::new(b"root");
+        let mut v = Vault::new(b"0123456789abcdef0123456789abcdef");
         let req = TokenRequest {
             subject: "svc",
             ttl_secs: 30,
@@ -225,7 +247,7 @@ mod tests {
 
     #[test]
     fn revoke_works() {
-        let mut v = Vault::new(b"root");
+        let mut v = Vault::new(b"0123456789abcdef0123456789abcdef");
         let req = TokenRequest {
             subject: "svc",
             ttl_secs: 30,
