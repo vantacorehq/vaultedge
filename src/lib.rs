@@ -266,9 +266,17 @@ mod tests {
     #[test]
     fn modified_signature_is_rejected() {
         let mut v = Vault::new(b"0123456789abcdef0123456789abcdef");
-        let req = TokenRequest { subject: "svc", ttl_secs: 30, scopes: &["read"] };
+        let req = TokenRequest {
+            subject: "svc",
+            ttl_secs: 30,
+            scopes: &["read"],
+        };
         let issued = v.issue(&req).unwrap();
-        let mut parts = issued.token.split('.').map(str::to_owned).collect::<Vec<_>>();
+        let mut parts = issued
+            .token
+            .split('.')
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
         parts[2].replace_range(0..1, if &parts[2][..1] == "0" { "1" } else { "0" });
         assert!(v.verify(&parts.join(".")).is_err());
     }
@@ -276,7 +284,11 @@ mod tests {
     #[test]
     fn subject_revocation_is_enforced() {
         let mut v = Vault::new(b"0123456789abcdef0123456789abcdef");
-        let req = TokenRequest { subject: "svc", ttl_secs: 30, scopes: &[] };
+        let req = TokenRequest {
+            subject: "svc",
+            ttl_secs: 30,
+            scopes: &[],
+        };
         let issued = v.issue(&req).unwrap();
         v.revoke_subject("svc");
         assert!(v.verify(&issued.token).is_err());
