@@ -153,15 +153,6 @@ impl Vault {
     }
 
     fn sign(&self, id: u64, subject: &str, expires: u64, scopes: &[&str]) -> String {
-        let mut data = Vec::new();
-        data.extend_from_slice(&id.to_be_bytes());
-        data.extend_from_slice(subject.as_bytes());
-        data.extend_from_slice(&expires.to_be_bytes());
-        for s in scopes {
-            data.extend_from_slice(s.as_bytes());
-            data.push(b',');
-        }
-
         let mut mac = HmacSha256::new_from_slice(&self.root).expect("HMAC accepts any key length");
         update_mac(&mut mac, id, subject, expires, scopes);
         let bytes = mac.finalize().into_bytes();
@@ -204,7 +195,7 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-fn update_mac(mac: &mut HmacSha256, id: u64, subject: &str, expires: u64, scopes: &[String]) {
+fn update_mac(mac: &mut HmacSha256, id: u64, subject: &str, expires: u64, scopes: &[impl AsRef<str>]) {
     mac.update(b"vaultedge-token-v1\\0");
     mac.update(&id.to_be_bytes());
     mac.update(&expires.to_be_bytes());
@@ -213,7 +204,7 @@ fn update_mac(mac: &mut HmacSha256, id: u64, subject: &str, expires: u64, scopes
     mac.update(&(scopes.len() as u64).to_be_bytes());
     for scope in scopes {
         mac.update(&(scope.len() as u64).to_be_bytes());
-        mac.update(scope.as_bytes());
+        mac.update(scope.as_ref().as_bytes());
     }
 }
 
