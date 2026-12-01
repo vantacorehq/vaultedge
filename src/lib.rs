@@ -276,7 +276,7 @@ mod tests {
             ttl_secs: 30,
             scopes: &["read"],
         };
-        assert_eq!(vault.issue(&request), Err("subject revoked"));
+        assert!(matches!(vault.issue(&request), Err("subject revoked")));
         assert!(vault.audit_log().is_empty());
     }
 
