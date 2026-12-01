@@ -65,8 +65,11 @@ impl Vault {
         if self.root.len() < 32 {
             return Err("root key must contain at least 32 bytes");
         }
-        if req.subject.is_empty() {
+        if req.subject.trim().is_empty() {
             return Err("subject must not be empty");
+        }
+        if self.revoked_subjects.contains(req.subject) {
+            return Err("subject revoked");
         }
         if req.ttl_secs == 0 || req.ttl_secs > 3600 {
             return Err("ttl out of range");
@@ -261,6 +264,20 @@ mod tests {
         let claims = v.verify(&issued.token).unwrap();
         assert_eq!(claims.subject, "svc");
         assert_eq!(claims.scopes, vec!["read"]);
+    }
+
+
+    #[test]
+    fn revoked_subject_cannot_receive_new_tokens() {
+        let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
+        vault.revoke_subject("svc");
+        let request = TokenRequest {
+            subject: "svc",
+            ttl_secs: 30,
+            scopes: &["read"],
+        };
+        assert_eq!(vault.issue(&request), Err("subject revoked"));
+        assert!(vault.audit_log().is_empty());
     }
 
     #[test]
