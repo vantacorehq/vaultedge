@@ -266,7 +266,6 @@ mod tests {
         assert_eq!(claims.scopes, vec!["read"]);
     }
 
-
     #[test]
     fn revoked_subject_cannot_receive_new_tokens() {
         let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
