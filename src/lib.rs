@@ -156,7 +156,10 @@ impl Vault {
         let event = if let Some((subject, _, revoked)) = self.tokens.get_mut(&id) {
             if !*revoked {
                 *revoked = true;
-                Some(AuditEvent::Revoked { id, subject: subject.clone() })
+                Some(AuditEvent::Revoked {
+                    id,
+                    subject: subject.clone(),
+                })
             } else {
                 None
             }
@@ -180,7 +183,10 @@ impl Vault {
         for (id, (sub, _, revoked)) in self.tokens.iter_mut() {
             if sub == subject && !*revoked {
                 *revoked = true;
-                events.push(AuditEvent::Revoked { id: *id, subject: sub.clone() });
+                events.push(AuditEvent::Revoked {
+                    id: *id,
+                    subject: sub.clone(),
+                });
             }
         }
         for event in events {
@@ -199,7 +205,9 @@ impl Vault {
     }
 
     fn gc_expired(&mut self, now: u64) {
-        let expired: Vec<u64> = self.tokens.iter()
+        let expired: Vec<u64> = self
+            .tokens
+            .iter()
             .filter_map(|(id, (_, expires_at, _))| (*expires_at <= now).then_some(*id))
             .collect();
         for id in expired {
@@ -284,7 +292,10 @@ fn validate_scopes(scopes: &[&str]) -> Result<(), &'static str> {
         if scope.is_empty() || scope.len() > MAX_SCOPE_BYTES {
             return Err("scope length out of range");
         }
-        if !scope.bytes().all(|byte| byte.is_ascii_alphanumeric() || b":._/-".contains(&byte)) {
+        if !scope
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b":._/-".contains(&byte))
+        {
             return Err("scope contains unsupported characters");
         }
         if !seen.insert(*scope) {
@@ -418,15 +429,26 @@ mod tests {
         let long_subject = "x".repeat(MAX_SUBJECT_BYTES + 1);
         let subjects = ["", " svc", "svc ", "svc\n", long_subject.as_str()];
         for subject in subjects {
-            let request = TokenRequest { subject, ttl_secs: 30, scopes: &[] };
-            assert!(vault.issue(&request).is_err(), "accepted subject {subject:?}");
+            let request = TokenRequest {
+                subject,
+                ttl_secs: 30,
+                scopes: &[],
+            };
+            assert!(
+                vault.issue(&request).is_err(),
+                "accepted subject {subject:?}"
+            );
         }
         let duplicate_scopes = ["read", "read"];
         let invalid_scopes = ["bad scope"];
         let long_scope_value = "x".repeat(MAX_SCOPE_BYTES + 1);
         let long_scope = [long_scope_value.as_str()];
         for scopes in [&duplicate_scopes[..], &invalid_scopes[..], &long_scope[..]] {
-            let request = TokenRequest { subject: "svc", ttl_secs: 30, scopes };
+            let request = TokenRequest {
+                subject: "svc",
+                ttl_secs: 30,
+                scopes,
+            };
             assert!(vault.issue(&request).is_err());
         }
     }
@@ -434,7 +456,10 @@ mod tests {
     #[test]
     fn rejects_oversized_token_before_parsing() {
         let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
-        assert!(matches!(vault.verify(&"x".repeat(MAX_TOKEN_BYTES + 1)), Err("token too large")));
+        assert!(matches!(
+            vault.verify(&"x".repeat(MAX_TOKEN_BYTES + 1)),
+            Err("token too large")
+        ));
     }
 
     #[test]
@@ -460,7 +485,10 @@ mod tests {
     fn reports_rolling_audit_drops() {
         let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
         for _ in 0..(MAX_AUDIT_EVENTS + 1) {
-            vault.push_audit(AuditEvent::Verified { id: 1, subject: "svc".into() });
+            vault.push_audit(AuditEvent::Verified {
+                id: 1,
+                subject: "svc".into(),
+            });
         }
         assert!(vault.audit_log().len() <= MAX_AUDIT_EVENTS);
         assert_eq!(vault.dropped_audit_events(), (MAX_AUDIT_EVENTS / 4) as u64);
