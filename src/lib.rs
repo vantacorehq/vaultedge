@@ -210,13 +210,15 @@ impl Vault {
     }
 
     fn parse(&self, token: &str) -> Result<(u64, String, u64, Vec<String>), &'static str> {
-        let parts: Vec<&str> = token.split('.').collect();
-        if parts.len() != 3 {
-            return Err("malformed");
+        if token.len() > MAX_TOKEN_BYTES {
+            return Err("token too large");
         }
-        let id: u64 = parts[0].parse().map_err(|_| "bad id")?;
-        let expires: u64 = parts[1].parse().map_err(|_| "bad exp")?;
-        let mac = parts[2];
+        let mut parts = token.splitn(3, '.');
+        let id_text = parts.next().ok_or("malformed")?;
+        let expires_text = parts.next().ok_or("malformed")?;
+        let mac = parts.next().ok_or("malformed")?;
+        let id: u64 = id_text.parse().map_err(|_| "bad id")?;
+        let expires: u64 = expires_text.parse().map_err(|_| "bad exp")?;
 
         // We need subject and scopes from stored data for full verify;
         // for this pure version we store them and re-check MAC on the known fields.
