@@ -14,7 +14,7 @@ An in-memory Rust opaque-token vault with HMAC-SHA256 authentication, expiry, pe
 
 ## Important limits
 
-The token registry, revocation state, and audit log are held in process memory. They disappear on restart and are not shared across instances. The subject-revocation registry is capped at 50,000 entries. The audit log retains at most 100,000 recent events; `dropped_audit_events()` reports how many older events were discarded. This is a building block for a single-process service, not a distributed identity system, persistent session store, or replacement for a mature identity provider. Persist state and coordinate revocation externally before using multiple replicas.
+The token registry, revocation state, and audit log are held in process memory. They disappear on restart and are not shared across instances. The active token registry is capped at 100,000 entries and expired tokens are reclaimed before issuing new ones. The subject-revocation registry is capped at 50,000 entries. The audit log retains at most 100,000 recent events; `dropped_audit_events()` reports how many older events were discarded. This is a building block for a single-process service, not a distributed identity system, persistent session store, or replacement for a mature identity provider. Persist state and coordinate revocation externally before using multiple replicas.
 
 Tokens contain only an ID, expiry, and signature. The corresponding subject and scopes are resolved from the local registry, so a token cannot be verified by another process without the same persisted registry. This crate does not implement root-key rotation, persistence, distributed revocation, or JWT interoperability.
 
