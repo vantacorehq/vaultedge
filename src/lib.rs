@@ -407,7 +407,7 @@ mod tests {
     #[test]
     fn rejects_oversized_token_before_parsing() {
         let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
-        assert_eq!(vault.verify(&"x".repeat(MAX_TOKEN_BYTES + 1)), Err("token too large"));
+        assert!(matches!(vault.verify(&"x".repeat(MAX_TOKEN_BYTES + 1)), Err("token too large")));
     }
 
     #[test]
