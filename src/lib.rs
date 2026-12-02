@@ -189,8 +189,13 @@ impl Vault {
         Ok(())
     }
 
+    /// Number of tokens that are neither revoked nor expired.
     pub fn active_tokens(&self) -> usize {
-        self.tokens.len()
+        let now = now_secs();
+        self.tokens
+            .values()
+            .filter(|(_, expires_at, revoked)| !*revoked && *expires_at > now)
+            .count()
     }
 
     fn gc_expired(&mut self, now: u64) {
@@ -430,6 +435,25 @@ mod tests {
     fn rejects_oversized_token_before_parsing() {
         let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
         assert!(matches!(vault.verify(&"x".repeat(MAX_TOKEN_BYTES + 1)), Err("token too large")));
+    }
+
+    #[test]
+    fn active_token_count_excludes_revoked_and_expired_tokens() {
+        let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
+        let request = TokenRequest {
+            subject: "svc",
+            ttl_secs: 30,
+            scopes: &[],
+        };
+        let issued = vault.issue(&request).unwrap();
+        assert_eq!(vault.active_tokens(), 1);
+
+        vault.revoke_token(issued.id);
+        assert_eq!(vault.active_tokens(), 0);
+
+        vault.tokens.insert(99, ("old".into(), 0, false));
+        vault.token_scopes.insert(99, Vec::new());
+        assert_eq!(vault.active_tokens(), 0);
     }
 
     #[test]
