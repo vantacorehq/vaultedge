@@ -153,14 +153,18 @@ impl Vault {
     }
 
     pub fn revoke_token(&mut self, id: u64) {
-        if let Some((subject, _, revoked)) = self.tokens.get_mut(&id) {
+        let event = if let Some((subject, _, revoked)) = self.tokens.get_mut(&id) {
             if !*revoked {
                 *revoked = true;
-                self.push_audit(AuditEvent::Revoked {
-                    id,
-                    subject: subject.clone(),
-                });
+                Some(AuditEvent::Revoked { id, subject: subject.clone() })
+            } else {
+                None
             }
+        } else {
+            None
+        };
+        if let Some(event) = event {
+            self.push_audit(event);
         }
     }
 
