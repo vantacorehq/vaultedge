@@ -13,6 +13,7 @@ const MAX_SCOPE_COUNT: usize = 64;
 const MAX_SCOPE_BYTES: usize = 128;
 const MAX_TOKEN_BYTES: usize = 4096;
 const MAX_REVOKED_SUBJECTS: usize = 50_000;
+const MAX_ACTIVE_TOKENS: usize = 100_000;
 const MAX_AUDIT_EVENTS: usize = 100_000;
 
 /// Request to issue a token.
@@ -72,6 +73,11 @@ impl Vault {
     }
 
     pub fn issue(&mut self, req: &TokenRequest) -> Result<IssuedToken, &'static str> {
+        let now = now_secs();
+        self.gc_expired(now);
+        if self.tokens.len() >= MAX_ACTIVE_TOKENS {
+            return Err("token registry full");
+        }
         if self.root.len() < MIN_ROOT_KEY_BYTES {
             return Err("root key must contain at least 32 bytes");
         }
@@ -86,7 +92,6 @@ impl Vault {
 
         let id = self.next_id;
         self.next_id = self.next_id.checked_add(1).ok_or("token id exhausted")?;
-        let now = now_secs();
         let expires_at = now.checked_add(req.ttl_secs).ok_or("expiry overflow")?;
 
         let token = self.sign(id, req.subject, expires_at, req.scopes);
@@ -180,6 +185,19 @@ impl Vault {
         Ok(())
     }
 
+    pub fn active_tokens(&self) -> usize {
+        self.tokens.len()
+    }
+
+    fn gc_expired(&mut self, now: u64) {
+        let expired: Vec<u64> = self.tokens.iter()
+            .filter_map(|(id, (_, expires_at, _))| (*expires_at <= now).then_some(*id))
+            .collect();
+        for id in expired {
+            self.tokens.remove(&id);
+            self.token_scopes.remove(&id);
+        }
+    }
     pub fn audit_log(&self) -> &[AuditEvent] {
         &self.audit
     }
@@ -418,6 +436,15 @@ mod tests {
         }
         assert!(vault.audit_log().len() <= MAX_AUDIT_EVENTS);
         assert_eq!(vault.dropped_audit_events(), (MAX_AUDIT_EVENTS / 4) as u64);
+    }
+    #[test]
+    fn expired_tokens_are_reclaimed_before_new_issues() {
+        let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
+        vault.tokens.insert(7, ("old".into(), 1, false));
+        vault.token_scopes.insert(7, vec!["read".into()]);
+        vault.gc_expired(2);
+        assert_eq!(vault.active_tokens(), 0);
+        assert!(!vault.token_scopes.contains_key(&7));
     }
 
 }
