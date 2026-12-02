@@ -388,11 +388,17 @@ mod tests {
     #[test]
     fn rejects_invalid_subject_and_scope_claims() {
         let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
-        for subject in ["", " svc", "svc ", "svc\n", &"x".repeat(MAX_SUBJECT_BYTES + 1)] {
+        let long_subject = "x".repeat(MAX_SUBJECT_BYTES + 1);
+        let subjects = ["", " svc", "svc ", "svc\n", long_subject.as_str()];
+        for subject in subjects {
             let request = TokenRequest { subject, ttl_secs: 30, scopes: &[] };
             assert!(vault.issue(&request).is_err(), "accepted subject {subject:?}");
         }
-        for scopes in [&["read", "read"][..], &["bad scope"][..], &[&"x".repeat(MAX_SCOPE_BYTES + 1)][..]] {
+        let duplicate_scopes = ["read", "read"];
+        let invalid_scopes = ["bad scope"];
+        let long_scope_value = "x".repeat(MAX_SCOPE_BYTES + 1);
+        let long_scope = [long_scope_value.as_str()];
+        for scopes in [&duplicate_scopes[..], &invalid_scopes[..], &long_scope[..]] {
             let request = TokenRequest { subject: "svc", ttl_secs: 30, scopes };
             assert!(vault.issue(&request).is_err());
         }
