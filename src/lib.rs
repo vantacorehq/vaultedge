@@ -502,5 +502,4 @@ mod tests {
         assert_eq!(vault.active_tokens(), 0);
         assert!(!vault.token_scopes.contains_key(&7));
     }
-
 }
