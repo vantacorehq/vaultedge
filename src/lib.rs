@@ -7,6 +7,14 @@ use std::collections::{HashMap, HashSet};
 type HmacSha256 = Hmac<Sha256>;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+const MIN_ROOT_KEY_BYTES: usize = 32;
+const MAX_SUBJECT_BYTES: usize = 256;
+const MAX_SCOPE_COUNT: usize = 64;
+const MAX_SCOPE_BYTES: usize = 128;
+const MAX_TOKEN_BYTES: usize = 4096;
+const MAX_REVOKED_SUBJECTS: usize = 50_000;
+const MAX_AUDIT_EVENTS: usize = 100_000;
+
 /// Request to issue a token.
 pub struct TokenRequest<'a> {
     pub subject: &'a str,
@@ -47,6 +55,7 @@ pub struct Vault {
     revoked_subjects: HashSet<String>,
     token_scopes: HashMap<u64, Vec<String>>,
     audit: Vec<AuditEvent>,
+    dropped_audit_events: u64,
 }
 
 impl Vault {
@@ -58,6 +67,7 @@ impl Vault {
             revoked_subjects: HashSet::new(),
             token_scopes: HashMap::new(),
             audit: Vec::new(),
+            dropped_audit_events: 0,
         }
     }
 
@@ -204,6 +214,34 @@ impl Vault {
     }
 }
 
+fn validate_subject(subject: &str) -> Result<(), &'static str> {
+    if subject.is_empty() || subject.len() > MAX_SUBJECT_BYTES {
+        return Err("subject length out of range");
+    }
+    if subject.trim() != subject || subject.chars().any(char::is_control) {
+        return Err("subject contains whitespace padding or control characters");
+    }
+    Ok(())
+}
+
+fn validate_scopes(scopes: &[&str]) -> Result<(), &'static str> {
+    if scopes.len() > MAX_SCOPE_COUNT {
+        return Err("too many scopes");
+    }
+    let mut seen = HashSet::new();
+    for scope in scopes {
+        if scope.is_empty() || scope.len() > MAX_SCOPE_BYTES {
+            return Err("scope length out of range");
+        }
+        if !scope.bytes().all(|byte| byte.is_ascii_alphanumeric() || b":._/-".contains(&byte)) {
+            return Err("scope contains unsupported characters");
+        }
+        if !seen.insert(*scope) {
+            return Err("duplicate scope");
+        }
+    }
+    Ok(())
+}
 fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
