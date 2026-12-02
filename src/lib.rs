@@ -72,12 +72,11 @@ impl Vault {
     }
 
     pub fn issue(&mut self, req: &TokenRequest) -> Result<IssuedToken, &'static str> {
-        if self.root.len() < 32 {
+        if self.root.len() < MIN_ROOT_KEY_BYTES {
             return Err("root key must contain at least 32 bytes");
         }
-        if req.subject.trim().is_empty() {
-            return Err("subject must not be empty");
-        }
+        validate_subject(req.subject)?;
+        validate_scopes(req.scopes)?;
         if self.revoked_subjects.contains(req.subject) {
             return Err("subject revoked");
         }
@@ -98,7 +97,7 @@ impl Vault {
             id,
             req.scopes.iter().map(|scope| (*scope).to_owned()).collect(),
         );
-        self.audit.push(AuditEvent::Issued {
+        self.push_audit(AuditEvent::Issued {
             id,
             subject: req.subject.to_string(),
             ttl: req.ttl_secs,
@@ -114,6 +113,9 @@ impl Vault {
     pub fn verify(&mut self, token: &str) -> Result<Claims, &'static str> {
         if self.root.len() < 32 {
             return Err("root key must contain at least 32 bytes");
+        }
+        if token.len() > MAX_TOKEN_BYTES {
+            return Err("token too large");
         }
         let (id, subject, expires_at, scopes) = self.parse(token)?;
 
@@ -133,7 +135,7 @@ impl Vault {
             return Err("unknown token");
         }
 
-        self.audit.push(AuditEvent::Verified {
+        self.push_audit(AuditEvent::Verified {
             id,
             subject: subject.clone(),
         });
@@ -149,7 +151,7 @@ impl Vault {
         if let Some((subject, _, revoked)) = self.tokens.get_mut(&id) {
             if !*revoked {
                 *revoked = true;
-                self.audit.push(AuditEvent::Revoked {
+                self.push_audit(AuditEvent::Revoked {
                     id,
                     subject: subject.clone(),
                 });
@@ -157,22 +159,42 @@ impl Vault {
         }
     }
 
-    pub fn revoke_subject(&mut self, subject: &str) {
+    pub fn revoke_subject(&mut self, subject: &str) -> Result<(), &'static str> {
+        validate_subject(subject)?;
+        if !self.revoked_subjects.contains(subject)
+            && self.revoked_subjects.len() >= MAX_REVOKED_SUBJECTS
+        {
+            return Err("revocation registry full");
+        }
         self.revoked_subjects.insert(subject.to_string());
-        // Mark existing tokens
+        let mut events = Vec::new();
         for (id, (sub, _, revoked)) in self.tokens.iter_mut() {
             if sub == subject && !*revoked {
                 *revoked = true;
-                self.audit.push(AuditEvent::Revoked {
-                    id: *id,
-                    subject: sub.clone(),
-                });
+                events.push(AuditEvent::Revoked { id: *id, subject: sub.clone() });
             }
         }
+        for event in events {
+            self.push_audit(event);
+        }
+        Ok(())
     }
 
     pub fn audit_log(&self) -> &[AuditEvent] {
         &self.audit
+    }
+
+    pub fn dropped_audit_events(&self) -> u64 {
+        self.dropped_audit_events
+    }
+
+    fn push_audit(&mut self, event: AuditEvent) {
+        if self.audit.len() >= MAX_AUDIT_EVENTS {
+            let discard = MAX_AUDIT_EVENTS / 4;
+            self.audit.drain(..discard);
+            self.dropped_audit_events = self.dropped_audit_events.saturating_add(discard as u64);
+        }
+        self.audit.push(event);
     }
 
     fn sign(&self, id: u64, subject: &str, expires: u64, scopes: &[&str]) -> String {
