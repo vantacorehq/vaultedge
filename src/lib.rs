@@ -73,11 +73,6 @@ impl Vault {
     }
 
     pub fn issue(&mut self, req: &TokenRequest) -> Result<IssuedToken, &'static str> {
-        let now = now_secs();
-        self.gc_expired(now);
-        if self.tokens.len() >= MAX_ACTIVE_TOKENS {
-            return Err("token registry full");
-        }
         if self.root.len() < MIN_ROOT_KEY_BYTES {
             return Err("root key must contain at least 32 bytes");
         }
@@ -88,6 +83,11 @@ impl Vault {
         }
         if req.ttl_secs == 0 || req.ttl_secs > 3600 {
             return Err("ttl out of range");
+        }
+        let now = now_secs();
+        self.gc_expired(now);
+        if self.tokens.len() >= MAX_ACTIVE_TOKENS {
+            return Err("token registry full");
         }
 
         let id = self.next_id;
