@@ -331,7 +331,7 @@ mod tests {
     #[test]
     fn revoked_subject_cannot_receive_new_tokens() {
         let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
-        vault.revoke_subject("svc");
+        vault.revoke_subject("svc").unwrap();
         let request = TokenRequest {
             subject: "svc",
             ttl_secs: 30,
@@ -369,7 +369,7 @@ mod tests {
             scopes: &[],
         };
         let issued = v.issue(&req).unwrap();
-        v.revoke_subject("svc");
+        v.revoke_subject("svc").unwrap();
         assert!(v.verify(&issued.token).is_err());
     }
 
@@ -385,4 +385,33 @@ mod tests {
         v.revoke_token(issued.id);
         assert!(v.verify(&issued.token).is_err());
     }
+    #[test]
+    fn rejects_invalid_subject_and_scope_claims() {
+        let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
+        for subject in ["", " svc", "svc ", "svc\n", &"x".repeat(MAX_SUBJECT_BYTES + 1)] {
+            let request = TokenRequest { subject, ttl_secs: 30, scopes: &[] };
+            assert!(vault.issue(&request).is_err(), "accepted subject {subject:?}");
+        }
+        for scopes in [&["read", "read"][..], &["bad scope"][..], &[&"x".repeat(MAX_SCOPE_BYTES + 1)][..]] {
+            let request = TokenRequest { subject: "svc", ttl_secs: 30, scopes };
+            assert!(vault.issue(&request).is_err());
+        }
+    }
+
+    #[test]
+    fn rejects_oversized_token_before_parsing() {
+        let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
+        assert_eq!(vault.verify(&"x".repeat(MAX_TOKEN_BYTES + 1)), Err("token too large"));
+    }
+
+    #[test]
+    fn reports_rolling_audit_drops() {
+        let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
+        for _ in 0..(MAX_AUDIT_EVENTS + 1) {
+            vault.push_audit(AuditEvent::Verified { id: 1, subject: "svc".into() });
+        }
+        assert!(vault.audit_log().len() <= MAX_AUDIT_EVENTS);
+        assert_eq!(vault.dropped_audit_events(), (MAX_AUDIT_EVENTS / 4) as u64);
+    }
+
 }
