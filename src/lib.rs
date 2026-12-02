@@ -1,5 +1,5 @@
 //! vaultedge — pure Rust short-lived token vault.
-//! Rotation, audit, instant revoke. Uses audited HMAC-SHA256 crates.
+//! Opaque HMAC-SHA256 tokens, expiry, bounded revocation and rolling audit state.
 
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
