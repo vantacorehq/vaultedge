@@ -1,11 +1,11 @@
 [package]
 name = "vaultedge"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Secrets rotation and short-lived signed tokens (HMAC/JWT). Audit every request, instant revoke. Pure Rust."
+description = "In-memory opaque token vault with HMAC-SHA256 authentication and bounded revocation state."
 license = "MIT"
 repository = "https://github.com/vantacorehq/vaultedge"
-keywords = ["secrets", "tokens", "hmac", "jwt", "security", "zero-dependency"]
+keywords = ["tokens", "hmac", "security", "secret-management"]
 categories = ["cryptography", "authentication"]
 
 [dependencies]
