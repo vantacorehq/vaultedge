@@ -414,9 +414,15 @@ mod tests {
             .unwrap();
         let parts = issued.token.split('.').collect::<Vec<_>>();
         assert_eq!(parts.len(), 3);
-        assert!(vault.verify(&format!("0{}.{}.{}", parts[0], parts[1], parts[2])).is_err());
-        assert!(vault.verify(&format!("{}.0{}.{}", parts[0], parts[1], parts[2])).is_err());
-        assert!(vault.verify(&format!("+{}.{}.{}", parts[0], parts[1], parts[2])).is_err());
+        assert!(vault
+            .verify(&format!("0{}.{}.{}", parts[0], parts[1], parts[2]))
+            .is_err());
+        assert!(vault
+            .verify(&format!("{}.0{}.{}", parts[0], parts[1], parts[2]))
+            .is_err());
+        assert!(vault
+            .verify(&format!("+{}.{}.{}", parts[0], parts[1], parts[2]))
+            .is_err());
     }
 
     #[test]
