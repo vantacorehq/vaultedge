@@ -253,7 +253,9 @@ impl Vault {
         let id_text = parts.next().ok_or("malformed")?;
         let expires_text = parts.next().ok_or("malformed")?;
         let mac = parts.next().ok_or("malformed")?;
-        let id = parse_canonical_u64(id_text).filter(|value| *value != 0).ok_or("bad id")?;
+        let id = parse_canonical_u64(id_text)
+            .filter(|value| *value != 0)
+            .ok_or("bad id")?;
         let expires = parse_canonical_u64(expires_text)
             .filter(|value| *value != 0)
             .ok_or("bad exp")?;
@@ -277,7 +279,9 @@ impl Vault {
 }
 
 fn parse_canonical_u64(value: &str) -> Option<u64> {
-    if value.is_empty() || value.len() > 20 || value.starts_with('0')
+    if value.is_empty()
+        || value.len() > 20
+        || value.starts_with('0')
         || !value.bytes().all(|byte| byte.is_ascii_digit())
     {
         return None;
@@ -401,11 +405,13 @@ mod tests {
     #[test]
     fn token_decimal_fields_must_use_canonical_encoding() {
         let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
-        let issued = vault.issue(&TokenRequest {
-            subject: "svc",
-            ttl_secs: 30,
-            scopes: &["read"],
-        }).unwrap();
+        let issued = vault
+            .issue(&TokenRequest {
+                subject: "svc",
+                ttl_secs: 30,
+                scopes: &["read"],
+            })
+            .unwrap();
         let parts = issued.token.split('.').collect::<Vec<_>>();
         assert_eq!(parts.len(), 3);
         assert!(vault.verify(&format!("0{}.{}.{}", parts[0], parts[1], parts[2])).is_err());
