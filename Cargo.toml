@@ -9,5 +9,6 @@ keywords = ["tokens", "hmac", "security", "secret-management"]
 categories = ["cryptography", "authentication"]
 
 [dependencies]
+zeroize = "1.8"
 hmac = "0.12"
 sha2 = "0.10"
