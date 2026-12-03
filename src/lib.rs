@@ -6,6 +6,7 @@ use sha2::Sha256;
 use std::collections::{HashMap, HashSet};
 type HmacSha256 = Hmac<Sha256>;
 use std::time::{SystemTime, UNIX_EPOCH};
+use zeroize::Zeroize;
 
 const MIN_ROOT_KEY_BYTES: usize = 32;
 const MAX_SUBJECT_BYTES: usize = 256;
@@ -252,8 +253,10 @@ impl Vault {
         let id_text = parts.next().ok_or("malformed")?;
         let expires_text = parts.next().ok_or("malformed")?;
         let mac = parts.next().ok_or("malformed")?;
-        let id: u64 = id_text.parse().map_err(|_| "bad id")?;
-        let expires: u64 = expires_text.parse().map_err(|_| "bad exp")?;
+        let id = parse_canonical_u64(id_text).filter(|value| *value != 0).ok_or("bad id")?;
+        let expires = parse_canonical_u64(expires_text)
+            .filter(|value| *value != 0)
+            .ok_or("bad exp")?;
 
         // We need subject and scopes from stored data for full verify;
         // for this pure version we store them and re-check MAC on the known fields.
@@ -270,6 +273,22 @@ impl Vault {
         } else {
             Err("unknown")
         }
+    }
+}
+
+fn parse_canonical_u64(value: &str) -> Option<u64> {
+    if value.is_empty() || value.len() > 20 || value.starts_with('0')
+        || !value.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    let parsed = value.parse::<u64>().ok()?;
+    (parsed.to_string() == value).then_some(parsed)
+}
+
+impl Drop for Vault {
+    fn drop(&mut self) {
+        self.root.zeroize();
     }
 }
 
@@ -377,6 +396,21 @@ mod tests {
         };
         assert!(matches!(vault.issue(&request), Err("subject revoked")));
         assert!(vault.audit_log().is_empty());
+    }
+
+    #[test]
+    fn token_decimal_fields_must_use_canonical_encoding() {
+        let mut vault = Vault::new(b"0123456789abcdef0123456789abcdef");
+        let issued = vault.issue(&TokenRequest {
+            subject: "svc",
+            ttl_secs: 30,
+            scopes: &["read"],
+        }).unwrap();
+        let parts = issued.token.split('.').collect::<Vec<_>>();
+        assert_eq!(parts.len(), 3);
+        assert!(vault.verify(&format!("0{}.{}.{}", parts[0], parts[1], parts[2])).is_err());
+        assert!(vault.verify(&format!("{}.0{}.{}", parts[0], parts[1], parts[2])).is_err());
+        assert!(vault.verify(&format!("+{}.{}.{}", parts[0], parts[1], parts[2])).is_err());
     }
 
     #[test]
