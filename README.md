@@ -6,6 +6,7 @@ An in-memory Rust opaque-token vault with HMAC-SHA256 authentication, expiry, pe
 
 - Uses HMAC-SHA256 from the `hmac` and `sha2` crates; no custom or non-cryptographic hash is used for authentication.
 - Requires a root key of at least 32 bytes. Supply a cryptographically random key from a secret manager; never hard-code production secrets.
+- Zeroizes the vault's owned root-key buffer when the vault is dropped. The caller remains responsible for the source key buffer.
 - Limits subjects to 256 bytes and scopes to 64 unique values of at most 128 bytes each. Scope strings are restricted to a conservative ASCII character set.
 - Limits encoded tokens to 4 KiB and token lifetime to 1–3,600 seconds.
 - Authenticates token ID, subject, expiry, and the complete ordered scope list using length-prefixed fields and a versioned domain separator.
